@@ -27,7 +27,7 @@ steps:
     uses: actions/checkout@v4
 
   - name: Setup Flutter submodule
-    uses: adil192/setup-flutter-submodule@v1
+    uses: adil192/setup-flutter-submodule@v3
     with:
       flutter-path: submodules/flutter
 
@@ -39,7 +39,7 @@ steps:
 
 ```yaml
   - name: Setup Flutter submodule
-    uses: adil192/setup-flutter-submodule@v1
+    uses: adil192/setup-flutter-submodule@v3
     with:
       # The path to the Flutter submodule (absolute or relative).
       flutter-path: submodules/flutter
@@ -58,6 +58,11 @@ steps:
       # Whether to cache the pub cache between workflow runs.
       # Defaults to true.
       cache-pub: true
+
+      # (Optional)
+      # Whether to only restore caches and not save them.
+      # Defaults to false.
+      no-save-caches: false
 ```
 
 ## Updating Flutter

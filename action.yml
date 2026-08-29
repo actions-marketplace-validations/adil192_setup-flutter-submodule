@@ -21,6 +21,10 @@ inputs:
     description: 'Whether to cache the pub cache between workflow runs.'
     required: false
     default: 'true'
+  no-save-caches:
+    description: 'Whether to only restore caches and not save them.'
+    required: false
+    default: 'false'
 runs:
   using: 'composite'
   steps:
@@ -50,7 +54,7 @@ runs:
       run: |
         echo "${{ env.FLUTTER_ROOT }}/bin" >> $GITHUB_PATH
         echo "${{ env.PUB_CACHE }}/bin" >> $GITHUB_PATH
-    
+
     - name: Add Flutter to PATH (Windows)
       if: runner.os == 'Windows'
       shell: bash
@@ -62,6 +66,16 @@ runs:
 
         echo "$FLUTTER_ROOT\\bin" >> $GITHUB_PATH
         echo "$PUB_CACHE\\bin" >> $GITHUB_PATH
+
+    - name: Set Flutter channel
+      shell: bash
+      run: |
+        BRANCH="$(git config -f .gitmodules submodule.${{ inputs.flutter-path }}.branch)"
+        if [ -n "$BRANCH" ]; then
+          git -C ${{ inputs.flutter-path }} switch -C "$BRANCH"
+        else
+          echo "Warning: No branch specified for the Flutter submodule in .gitmodules."
+        fi
 
     - name: Set Flutter version tag
       shell: bash
@@ -75,27 +89,51 @@ runs:
         else
           echo "Warning: Could not determine Flutter version tag for the current commit."
         fi
-    
+
     - name: Cache Pub
-      if: ${{ inputs.cache-pub == 'true' }}
-      uses: actions/cache@v4
+      if: ${{ inputs.cache-pub == 'true' && inputs.no-save-caches != 'true' }}
+      uses: actions/cache@v6
       with:
         path: ${{ inputs.pub-cache }}
-        # Cache Pub before Flutter so cached pubspec.locks don't change this hash
-        key: ${{ runner.os }}-${{ runner.arch }}-pub-${{ env.FLUTTER_VERSION }}-${{ hashFiles('**/pubspec.yaml') }}-${{ hashFiles('**/pubspec.lock') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-pub-v2-${{ env.FLUTTER_VERSION }}-${{ hashFiles('**/pubspec.yaml') }}
         restore-keys: |
-          ${{ runner.os }}-${{ runner.arch }}-pub-${{ env.FLUTTER_VERSION }}-
+          ${{ runner.os }}-${{ runner.arch }}-pub-v2-${{ env.FLUTTER_VERSION }}-
+    - name: Cache restore Pub
+      if: ${{ inputs.cache-pub == 'true' && inputs.no-save-caches == 'true' }}
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ inputs.pub-cache }}
+        key: ${{ runner.os }}-${{ runner.arch }}-pub-v2-${{ env.FLUTTER_VERSION }}-${{ hashFiles('**/pubspec.yaml') }}
+        restore-keys: |
+          ${{ runner.os }}-${{ runner.arch }}-pub-v2-${{ env.FLUTTER_VERSION }}-
 
     - name: Cache Flutter SDK
-      if: ${{ inputs.cache-flutter == 'true' }}
-      uses: actions/cache@v4
+      id: cache-flutter
+      if: ${{ inputs.cache-flutter == 'true' && inputs.no-save-caches != 'true' }}
+      uses: actions/cache@v6
       with:
         path: |
           ${{ inputs.flutter-path }}/**/.dart_tool/
           ${{ inputs.flutter-path }}/bin/cache/
-          ${{ inputs.flutter-path }}/packages/flutter_tools/
-        key: ${{ runner.os }}-${{ runner.arch }}-flutter-${{ env.FLUTTER_VERSION }}
+          ${{ inputs.flutter-path }}/packages/flutter_tools/gradle/.gradle/
+          ${{ inputs.flutter-path }}/packages/flutter_tools/gradle/.kotlin/
+          ${{ inputs.flutter-path }}/packages/flutter_tools/gradle/build/
+          ${{ inputs.flutter-path }}/packages/flutter_tools/pubspec.lock
+        key: ${{ runner.os }}-${{ runner.arch }}-flutter-v2-${{ env.FLUTTER_VERSION }}
+    - name: Cache restore Flutter SDK
+      if: ${{ inputs.cache-flutter == 'true' && inputs.no-save-caches == 'true' }}
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ${{ inputs.flutter-path }}/**/.dart_tool/
+          ${{ inputs.flutter-path }}/bin/cache/
+          ${{ inputs.flutter-path }}/packages/flutter_tools/gradle/.gradle/
+          ${{ inputs.flutter-path }}/packages/flutter_tools/gradle/.kotlin/
+          ${{ inputs.flutter-path }}/packages/flutter_tools/gradle/build/
+          ${{ inputs.flutter-path }}/packages/flutter_tools/pubspec.lock
+        key: ${{ runner.os }}-${{ runner.arch }}-flutter-v2-${{ env.FLUTTER_VERSION }}
 
-    - name: Run flutter doctor
+    - name: Precache universal Flutter dependencies
+      if: ${{ inputs.cache-flutter == 'true' && inputs.no-save-caches != 'true' && steps.cache-flutter.outputs.cache-hit == '' }}
       shell: bash
       run: flutter precache --universal
